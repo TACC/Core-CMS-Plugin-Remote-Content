@@ -1,4 +1,5 @@
-from django.test import TestCase, override_settings
+import requests
+from django.test import TestCase, RequestFactory, override_settings
 from django.conf import settings
 from unittest.mock import patch, MagicMock
 from bs4 import BeautifulSoup
@@ -62,7 +63,19 @@ class RemoteContentPluginTests(TestCase):
         content = self.plugin_instance.get_source_markup(url)
 
         self.assertEqual(content, "<div>Test Content</div>")
-        mock_get.assert_called_once_with(url)
+        mock_get.assert_called_once_with(url, timeout=defaults.TIMEOUT)
+
+    @patch("requests.get")
+    def test_content_fetching_request_exception(self, mock_get):
+        """Test request exceptions (e.g. SSL error, timeout) return None and log"""
+        url = "https://example.com/about"
+        for error in (requests.exceptions.SSLError("CERTIFICATE_VERIFY_FAILED"),
+                      requests.exceptions.Timeout("timed out")):
+            mock_get.side_effect = error
+            with self.assertLogs(level="ERROR") as logs:
+                content = self.plugin_instance.get_source_markup(url)
+            self.assertIsNone(content)
+            self.assertIn(url, logs.output[0])
 
     @patch("requests.get")
     def test_content_fetching_failure(self, mock_get):
@@ -75,7 +88,39 @@ class RemoteContentPluginTests(TestCase):
         content = self.plugin_instance.get_source_markup(url)
 
         self.assertIsNone(content)
-        mock_get.assert_called_once_with(url)
+        mock_get.assert_called_once_with(url, timeout=defaults.TIMEOUT)
+
+    def test_fallback_url_drops_template_param(self):
+        """Test fallback link drops any `template` param and keeps others"""
+        url = "https://example.com/news/?template=plain.html&page=2&template=other"
+        self.assertEqual(
+            self.plugin_instance.build_fallback_url(url),
+            "https://example.com/news/?page=2"
+        )
+
+    @patch("requests.get")
+    def test_failed_render_shows_fallback_and_short_cache(self, mock_get):
+        """Test failure gives a link to the source site (regardless of DEBUG) and a short cache"""
+        mock_get.side_effect = requests.exceptions.SSLError("CERTIFICATE_VERIFY_FAILED")
+        request = RequestFactory().get("/")
+        with self.settings(DEBUG=False):
+            with self.assertLogs(level="ERROR"):
+                context = self.plugin_instance.render({"request": request}, self.plugin, None)
+        self.assertIsNone(context["markup"])
+        self.assertEqual(context["fallback_url"], f"{defaults.NETLOC}about/about-tacc")
+        self.assertEqual(context["fallback_site"], "tacc.utexas.edu")
+        self.assertNotIn("error_string", context)
+        self.assertEqual(
+            self.plugin_instance.get_cache_expiration(request, self.plugin, self.placeholder),
+            defaults.FAILURE_CACHE_TTL
+        )
+
+    def test_successful_render_has_default_cache(self):
+        """Test a request with no failure leaves cache expiration unchanged"""
+        request = RequestFactory().get("/")
+        self.assertIsNone(
+            self.plugin_instance.get_cache_expiration(request, self.plugin, self.placeholder)
+        )
 
     def test_url_building_path_formats(self):
         """Test URL building with various path formats"""

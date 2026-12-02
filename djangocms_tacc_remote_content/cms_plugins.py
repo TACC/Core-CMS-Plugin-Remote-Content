@@ -1,7 +1,7 @@
 import logging
 import requests
 from bs4 import BeautifulSoup
-from urllib.parse import urlsplit, urlunparse, urljoin, ParseResult
+from urllib.parse import urlsplit, urlunsplit, urlunparse, urljoin, parse_qsl, urlencode, ParseResult
 
 from django.conf import settings
 from cms.plugin_base import CMSPluginBase
@@ -40,7 +40,12 @@ class RemoteContentPlugin(CMSPluginBase):
 
     def get_source_markup(self, url):
         """Fetch content from remote URL"""
-        response = requests.get(url)
+        timeout = getattr(settings, 'PORTAL_PLUGIN_CONTENT_TIMEOUT', defaults.TIMEOUT)
+        try:
+            response = requests.get(url, timeout=timeout)
+        except requests.exceptions.RequestException as err:
+            logger.error(f"Failed to fetch content from {url}: {err}")
+            return None
         if response.status_code == 200:
             return response.text
         else:
@@ -195,6 +200,18 @@ class RemoteContentPlugin(CMSPluginBase):
 
         return str(soup)
 
+    def build_fallback_url(self, source_url):
+        """Build the URL a visitor can open themselves (drops any `template` param)"""
+        parts = urlsplit(source_url)
+        query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != 'template']
+        return urlunsplit(parts._replace(query=urlencode(query)))
+
+    def get_cache_expiration(self, request, instance, placeholder):
+        """Cache a failure only briefly, so a transient failure does not outlast the problem"""
+        if instance.pk in getattr(request, '_remote_content_failed', ()):
+            return getattr(settings, 'PORTAL_PLUGIN_CONTENT_FAILURE_CACHE_TTL', defaults.FAILURE_CACHE_TTL)
+        return None
+
     def render(self, context, instance, placeholder):
         context = super().render(context, instance, placeholder)
 
@@ -202,14 +219,13 @@ class RemoteContentPlugin(CMSPluginBase):
         source_url = self.build_source_url(instance, context.get('request'))
         source_markup = self.get_source_markup(source_url)
 
-        if source_markup is None and settings.DEBUG:
-            context['error_string'] = f'Unable to fetch content from {source_url}'
-            return context
-
         context['markup'] = self.build_client_markup(source_markup, source_url)
 
-        if context['markup'] is None and settings.DEBUG:
-            context['error_string'] = 'Error processing remote content'
-            return context
+        if context['markup'] is None:
+            context['fallback_url'] = self.build_fallback_url(source_url)
+            context['fallback_site'] = urlsplit(source_url).hostname
+            request = context.get('request')
+            if request is not None:
+                request.__dict__.setdefault('_remote_content_failed', set()).add(instance.pk)
 
         return context

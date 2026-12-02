@@ -2,6 +2,8 @@
 
 - [PORTAL_PLUGIN_CONTENT_NETLOC](#portal_plugin_content_netloc)
 - [PORTAL_PLUGIN_CONTENT_USE_RELATIVE_PATHS](#portal_plugin_content_use_relative_paths)
+- [PORTAL_PLUGIN_CONTENT_TIMEOUT](#portal_plugin_content_timeout)
+- [PORTAL_PLUGIN_CONTENT_FAILURE_CACHE_TTL](#portal_plugin_content_failure_cache_ttl)
 
 ## `PORTAL_PLUGIN_CONTENT_NETLOC`
 
@@ -36,3 +38,11 @@ PORTAL_PLUGIN_CONTENT_USE_RELATIVE_PATHS = [
     '[data-use-relative-url]', # source website adds this attr for this plugin
 ]
 ```
+
+## `PORTAL_PLUGIN_CONTENT_TIMEOUT`
+
+Seconds to wait for the remote server before giving up. Default is `10`.
+
+## `PORTAL_PLUGIN_CONTENT_FAILURE_CACHE_TTL`
+
+Seconds to cache a page whose remote content failed to load. Default is `60`.

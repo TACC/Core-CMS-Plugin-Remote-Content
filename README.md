@@ -41,6 +41,10 @@ This plugin fetches and displays content from remote TACC URLs. It was converted
 > [!NOTE]
 > This demo set `PORTAL_PLUGIN_CONTENT_NETLOC` to https://localhost:8000. Default is https://tacc.utexas.edu.
 
+## Settings
+
+Read [Settings](docs/settings.md).
+
 ## Features
 
 - Simple interface to input a path to remote content
