@@ -227,10 +227,5 @@ class RemoteContentPlugin(CMSPluginBase):
             request = context.get('request')
             if request is not None:
                 request.__dict__.setdefault('_remote_content_failed', set()).add(instance.pk)
-            if settings.DEBUG:
-                context['error_string'] = (
-                    f'Unable to fetch content from {source_url}' if source_markup is None
-                    else 'Error processing remote content'
-                )
 
         return context

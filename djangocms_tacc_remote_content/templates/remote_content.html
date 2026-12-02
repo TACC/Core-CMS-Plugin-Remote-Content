@@ -1,9 +1,6 @@
 {% if markup %}
 {{ markup|safe }}
 {% else %}
-{% if error_string %}
-<p>{{ error_string|safe }}</p>
-{% endif %}
 {% if fallback_url %}
 <p>We couldn't load this content right now. <a href="{{ fallback_url }}" target="_blank" rel="noopener">View it on {{ fallback_site }}</a>, or reload this page to try again.</p>
 {% endif %}
