@@ -167,7 +167,7 @@ class RemoteContentPlugin(CMSPluginBase):
             return ', '.join(parts)
         return None
 
-    def build_client_markup(self, source_markup, source_url):
+    def build_client_markup(self, source_markup, source_url, request=None):
         """Transform remote content for local display"""
         if not source_markup:
             return None
@@ -196,7 +196,19 @@ class RemoteContentPlugin(CMSPluginBase):
             if not self.should_keep_relative(tag, use_relative):
                 tag['crossorigin'] = 'anonymous'
                 tag['href'] = urljoin(source_url, href)
-                tag['target'] = '_blank'
+                destination = urlsplit(tag['href'])
+                client = urlsplit(request.build_absolute_uri('/')) if request else None
+                default_ports = {'http': 80, 'https': 443}
+                if not tag.has_attr('target') and (
+                    client is None or (
+                        destination.scheme, destination.hostname,
+                        destination.port or default_ports.get(destination.scheme)
+                    ) != (
+                        client.scheme, client.hostname,
+                        client.port or default_ports.get(client.scheme)
+                    )
+                ):
+                    tag['target'] = '_blank'
 
         return str(soup)
 
@@ -219,7 +231,7 @@ class RemoteContentPlugin(CMSPluginBase):
         source_url = self.build_source_url(instance, context.get('request'))
         source_markup = self.get_source_markup(source_url)
 
-        context['markup'] = self.build_client_markup(source_markup, source_url)
+        context['markup'] = self.build_client_markup(source_markup, source_url, context.get('request'))
 
         if context['markup'] is None:
             context['fallback_url'] = self.build_fallback_url(source_url)

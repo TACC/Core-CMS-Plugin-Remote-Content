@@ -29,6 +29,28 @@ class RemoteContentPluginTests(TestCase):
         self.plugin_instance = self.plugin.get_plugin_class_instance()
         self.renderer = ContentRenderer(request=None)
 
+    @override_settings(ALLOWED_HOSTS=['example.com'])
+    def test_link_targets_by_request_origin(self):
+        request = RequestFactory().get('/', secure=True, HTTP_HOST='example.com')
+        for source_root, source_target, expected_target in (
+            ('https://example.com', '', None),
+            ('https://example.com:443', '', None),
+            ('https://other.com', '', '_blank'),
+            ('https://example.com:8443', '', '_blank'),
+            ('http://example.com', '', '_blank'),
+            ('https://example.com', ' target="_blank"', '_blank'),
+            ('https://other.com', ' target="_self"', '_self'),
+        ):
+            with self.subTest(source_root=source_root, source_target=source_target):
+                with override_settings(PORTAL_PLUGIN_CONTENT_NETLOC=source_root):
+                    with patch.object(self.plugin_instance, 'get_source_markup', return_value=(
+                        f'<a href="/news/report/?view=full#summary"{source_target}>Report</a>'
+                    )):
+                        context = self.plugin_instance.render({'request': request}, self.plugin, None)
+                link = BeautifulSoup(context['markup'], 'html.parser').find('a')
+                self.assertEqual(link['href'], f'{source_root}/news/report/?view=full#summary')
+                self.assertEqual(link.get('target'), expected_target)
+
     def test_plugin_context(self):
         """Test plugin generates correct context"""
         context = self.plugin_instance.render({}, self.plugin, None)
